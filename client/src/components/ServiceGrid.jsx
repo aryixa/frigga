@@ -1,4 +1,4 @@
-import { Plus, Server } from 'lucide-react';
+import { Plus, Server, Zap } from 'lucide-react';
 import ServiceCard from './ServiceCard';
 
 export default function ServiceGrid({
@@ -7,8 +7,11 @@ export default function ServiceGrid({
   selectedServiceFilter,
   onFilterIncidents,
   onOpenAddService,
+  onSimulateOutage,
+  simulatingOutage = false,
   onReportIncident,
   onDeleteService,
+  canManageServices = true,
   loading,
 }) {
   const activeCountByService = incidents.reduce((acc, inc) => {
@@ -36,14 +39,28 @@ export default function ServiceGrid({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenAddService}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
-        >
-          <Plus className="h-4 w-4" />
-          Add Service
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onSimulateOutage}
+            disabled={simulatingOutage || loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-800 shadow-sm transition hover:bg-amber-100 disabled:opacity-60"
+          >
+            <Zap className="h-4 w-4 text-amber-600" />
+            {simulatingOutage ? 'Simulating...' : 'Simulate Outage'}
+          </button>
+
+          {canManageServices && (
+            <button
+              type="button"
+              onClick={onOpenAddService}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4" />
+              Add Service
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -76,6 +93,7 @@ export default function ServiceGrid({
               onFilterIncidents={onFilterIncidents}
               onReportIncident={onReportIncident}
               onDeleteService={onDeleteService}
+              canDeleteService={canManageServices}
             />
           ))}
         </div>

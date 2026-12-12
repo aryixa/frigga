@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Lock,
   Plus,
+  Search,
   Send,
   Trash2,
   X,
@@ -223,14 +224,21 @@ export default function IncidentFeed({
   loading,
 }) {
   const [tab, setTab] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('All');
 
   const selectedService = services.find(
     (s) => s._id === selectedServiceFilter
   );
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
   const visibleIncidents = incidents.filter((inc) => {
     if (tab === 'active' && inc.status === 'Resolved') return false;
     if (tab === 'resolved' && inc.status !== 'Resolved') return false;
+    if (severityFilter !== 'All' && inc.severity !== severityFilter) {
+      return false;
+    }
     if (selectedServiceFilter) {
       const incSvcId =
         typeof inc.serviceId === 'object' && inc.serviceId
@@ -238,11 +246,39 @@ export default function IncidentFeed({
           : inc.serviceId;
       if (incSvcId !== selectedServiceFilter) return false;
     }
+    if (normalizedQuery) {
+      const svcName =
+        typeof inc.serviceId === 'object' && inc.serviceId
+          ? inc.serviceId.name || ''
+          : '';
+      const svcEnv =
+        typeof inc.serviceId === 'object' && inc.serviceId
+          ? inc.serviceId.environment || ''
+          : '';
+      const notesText = Array.isArray(inc.timelineNotes)
+        ? inc.timelineNotes.map((n) => n.message || '').join(' ')
+        : '';
+
+      const haystack = [
+        inc.title,
+        inc.severity,
+        inc.status,
+        svcName,
+        svcEnv,
+        notesText,
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      if (!haystack.includes(normalizedQuery)) return false;
+    }
     return true;
   });
 
   const activeCount = incidents.filter((i) => i.status !== 'Resolved').length;
   const resolvedCount = incidents.filter((i) => i.status === 'Resolved').length;
+  const hasIncidentFilters =
+    normalizedQuery !== '' || severityFilter !== 'All' || Boolean(selectedServiceFilter);
 
   return (
     <section aria-label="Incident Feed">
@@ -313,6 +349,62 @@ export default function IncidentFeed({
           <Plus className="h-4 w-4" />
           Report Incident
         </button>
+      </div>
+
+      <div className="mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search incidents by title, service, severity, or timeline notes..."
+            aria-label="Search incidents"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear incident search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            Severity
+            <select
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+              aria-label="Filter incidents by severity"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            >
+              <option value="All">All Severities</option>
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </label>
+
+          {hasIncidentFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSeverityFilter('All');
+                if (selectedServiceFilter) onClearServiceFilter();
+              }}
+              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              Reset ({visibleIncidents.length}/{incidents.length})
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (

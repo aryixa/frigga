@@ -38,50 +38,11 @@ const serviceSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-// Function to sync Service status based on active incidents
-async function syncServiceStatus(serviceId) {
-  const Service = mongoose.model('Service');
-  const Incident = mongoose.model('Incident');
-
-  const service = await Service.findById(serviceId);
-  if (!service) return;
-
-  const activeIncidents = await Incident.find({
-    serviceId,
-    status: { $ne: 'Resolved' },
-  }).lean();
-
-  if (activeIncidents.length === 0) {
-    service.status = 'Operational';
-  } else {
-    const severityRank = {
-      Low: 0,
-      Medium: 1,
-      High: 2,
-      Critical: 3,
-    };
-
-    let maxRank = -1;
-    activeIncidents.forEach(inc => {
-      const rank = severityRank[inc.severity] || 0;
-      if (rank > maxRank) maxRank = rank;
-    });
-
-    if (maxRank >= 3) {
-      service.status = 'Outage';
-    } else if (maxRank >= 2) {
-      service.status = 'Degraded';
-    } else {
-      service.status = 'Degraded';
-    }
-  }
-
-  await service.save();
-}
-
 // Static method for external callers
 serviceSchema.statics.recalculateStatus = function (serviceId) {
-  return syncServiceStatus(serviceId);
+  return require('../services/statusSyncService').recalculateServiceStatus(
+    serviceId
+  );
 };
 
 // Helper method to check if service has any active incidents

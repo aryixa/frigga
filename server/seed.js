@@ -152,14 +152,24 @@ async function seedDatabase() {
 }
 
 if (require.main === module) {
-  seedDatabase()
-    .catch((err) => {
+  (async () => {
+    try {
+      await seedDatabase();
+    } catch (err) {
       console.error('Seed failed:', err);
       process.exitCode = 1;
-    })
-    .finally(async () => {
-      await disconnectDB();
-    });
+    } finally {
+      try {
+        await disconnectDB();
+      } catch (err) {
+        console.error('Failed to disconnect from MongoDB:', err);
+        process.exitCode = 1;
+      }
+    }
+  })().catch((err) => {
+    console.error('Unexpected seed runner failure:', err);
+    process.exitCode = 1;
+  });
 }
 
 module.exports = seedDatabase;

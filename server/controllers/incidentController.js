@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Incident = require('../models/Incident');
 const Service = require('../models/Service');
+const statusSyncService = require('../services/statusSyncService');
 const asyncHandler = require('../middleware/asyncHandler');
 
 const POPULATE_SERVICE = {
@@ -9,6 +10,11 @@ const POPULATE_SERVICE = {
 };
 
 const ALLOWED_INCIDENT_FIELDS = ['title', 'severity', 'status'];
+const REOPENED_INCIDENT_STATUSES = new Set([
+  'Investigating',
+  'Identified',
+  'Monitoring',
+]);
 
 function extractNoteText(body) {
   if (!body) return '';
@@ -97,6 +103,7 @@ async function createIncident(req, res) {
     timelineNotes: initialTimelineNotes,
   });
 
+  await statusSyncService.recalculateServiceStatus(serviceId);
   await incident.populate(POPULATE_SERVICE);
   return res.status(201).json(incident);
 }
@@ -115,8 +122,15 @@ async function updateIncident(req, res) {
   const noteText = extractNoteText(req.body);
   const hasIncomingNotes =
     req.body.timelineNotes !== undefined || Boolean(noteText);
+  const reopensResolvedIncident =
+    incident.status === 'Resolved' &&
+    REOPENED_INCIDENT_STATUSES.has(req.body.status);
 
-  if (hasIncomingNotes && !incident.canAddTimelineNote()) {
+  if (
+    hasIncomingNotes &&
+    !incident.canAddTimelineNote() &&
+    !reopensResolvedIncident
+  ) {
     return res
       .status(400)
       .json({ message: 'Cannot add timeline notes to a Resolved incident' });
@@ -152,6 +166,7 @@ async function updateIncident(req, res) {
   }
 
   await incident.save();
+  await statusSyncService.recalculateServiceStatus(incident.serviceId);
   await incident.populate(POPULATE_SERVICE);
   return res.json(incident);
 }
@@ -191,6 +206,7 @@ async function addTimelineNote(req, res) {
   incident.status = nextStatus;
 
   await incident.save();
+  await statusSyncService.recalculateServiceStatus(incident.serviceId);
   await incident.populate(POPULATE_SERVICE);
   return res.status(201).json(incident);
 }
@@ -206,7 +222,47 @@ async function deleteIncident(req, res) {
     return res.status(404).json({ message: 'Incident not found' });
   }
 
+  await statusSyncService.recalculateServiceStatus(incident.serviceId);
   return res.json({ message: 'Incident deleted', incident });
+}
+
+// POST /api/incidents/simulate
+async function simulateIncident(req, res) {
+  let service = null;
+  if (req.body && req.body.serviceId) {
+    if (!mongoose.Types.ObjectId.isValid(req.body.serviceId)) {
+      return res.status(400).json({ message: 'Invalid serviceId' });
+    }
+    service = await Service.findById(req.body.serviceId);
+  } else {
+    service =
+      (await Service.findOne({ status: 'Operational' }).sort({ name: 1 })) ||
+      (await Service.findOne().sort({ name: 1 }));
+  }
+
+  if (!service) {
+    return res
+      .status(404)
+      .json({ message: 'No services found to simulate an incident' });
+  }
+
+  const incident = await Incident.create({
+    serviceId: service._id,
+    title: 'Elevated 5xx Error Rate',
+    severity: 'Critical',
+    status: 'Investigating',
+    timelineNotes: [
+      {
+        status: 'Investigating',
+        message: 'Automated health check detected latency spike',
+        createdAt: new Date(),
+      },
+    ],
+  });
+
+  await statusSyncService.recalculateServiceStatus(service._id);
+  await incident.populate(POPULATE_SERVICE);
+  return res.status(201).json(incident);
 }
 
 module.exports = {
@@ -216,4 +272,5 @@ module.exports = {
   updateIncident: asyncHandler(updateIncident),
   addTimelineNote: asyncHandler(addTimelineNote),
   deleteIncident: asyncHandler(deleteIncident),
+  simulateIncident: asyncHandler(simulateIncident),
 };

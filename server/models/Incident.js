@@ -62,53 +62,6 @@ const incidentSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-// Pre-save middleware: after saving an Incident, sync the parent Service's status
-incidentSchema.pre('save', async function (next) {
-  // Only sync if this is a new incident or status changed to something other than Resolved
-  // We'll sync after save using static method; just mark for post-save handling
-  next();
-});
-
-// Post-save middleware: sync parent Service status after Incident create/save
-incidentSchema.post('save', async function (doc) {
-  try {
-    await mongoose.model('Service').recalculateStatus(doc.serviceId);
-  } catch (err) {
-    // Log but don't block the incident save
-    console.error('Error syncing Service status after Incident save:', err.message);
-  }
-});
-
-// Post-update middleware: sync parent Service status after findOneAndUpdate / findByIdAndUpdate
-incidentSchema.post('findOneAndUpdate', async function (doc) {
-  if (!doc) return;
-  try {
-    await mongoose.model('Service').recalculateStatus(doc.serviceId);
-  } catch (err) {
-    console.error('Error syncing Service status after Incident update:', err.message);
-  }
-});
-
-// Post-delete middleware: sync parent Service status after findOneAndDelete / findByIdAndDelete
-incidentSchema.post('findOneAndDelete', async function (doc) {
-  if (!doc) return;
-  try {
-    await mongoose.model('Service').recalculateStatus(doc.serviceId);
-  } catch (err) {
-    console.error('Error syncing Service status after Incident delete:', err.message);
-  }
-});
-
-// Post-deleteOne document middleware: sync parent Service status after doc.deleteOne()
-incidentSchema.post('deleteOne', { document: true, query: false }, async function (doc) {
-  if (!doc) return;
-  try {
-    await mongoose.model('Service').recalculateStatus(doc.serviceId);
-  } catch (err) {
-    console.error('Error syncing Service status after Incident deleteOne:', err.message);
-  }
-});
-
 // Instance method to enforce timeline note rules
 incidentSchema.methods.canAddTimelineNote = function () {
   return this.status !== 'Resolved';

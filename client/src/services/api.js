@@ -1,4 +1,27 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const USER_STORAGE_KEY = 'frigga_user';
+
+export function getStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.email && parsed.role) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredUser(user) {
+  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+}
+
+export function clearStoredUser() {
+  localStorage.removeItem(USER_STORAGE_KEY);
+}
 
 async function parseResponse(response) {
   const body = await response.text();
@@ -30,12 +53,18 @@ function getErrorMessage(data, response) {
 }
 
 async function request(path, options = {}) {
+  const storedUser = getStoredUser();
+  const roleHeader = storedUser?.role
+    ? { 'x-user-role': storedUser.role }
+    : {};
+
   const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...roleHeader,
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   const data = await parseResponse(response);
@@ -46,6 +75,13 @@ async function request(path, options = {}) {
   }
 
   return data;
+}
+
+export function login(credentials) {
+  return request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(credentials),
+  });
 }
 
 export function fetchServices() {
@@ -93,5 +129,12 @@ export function addTimelineNote(incidentId, payload) {
 export function deleteIncident(id) {
   return request(`/api/incidents/${id}`, {
     method: 'DELETE',
+  });
+}
+
+export function simulateOutage() {
+  return request('/api/incidents/simulate', {
+    method: 'POST',
+    body: JSON.stringify({}),
   });
 }

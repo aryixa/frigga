@@ -1,28 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ShieldCheck, AlertCircle, X } from 'lucide-react';
+import { ShieldCheck, AlertCircle, LogOut, X } from 'lucide-react';
 import useDebounce from './hooks/useDebounce';
 import {
   addTimelineNote,
+  clearStoredUser,
   createIncident,
   createService,
   deleteIncident,
   deleteService,
   fetchIncidents,
   fetchServices,
+  getStoredUser,
+  setStoredUser,
+  simulateOutage,
 } from './services/api';
-import StatusBanner from './components/StatusBanner';
 import FilterBar from './components/FilterBar';
 import ServiceGrid from './components/ServiceGrid';
 import IncidentFeed from './components/IncidentFeed';
 import AddServiceModal from './components/AddServiceModal';
 import IncidentModal from './components/IncidentModal';
+import LoginPage from './components/LoginPage';
 
 export default function App() {
+  const [user, setUser] = useState(() => getStoredUser());
   const [services, setServices] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
+  const [simulatingOutage, setSimulatingOutage] = useState(false);
   const [bannerError, setBannerError] = useState('');
 
   // Service filter states
@@ -35,12 +39,10 @@ export default function App() {
   // Modal states
   const [isAddServiceOpen, setIsAddServiceOpen] = useState(false);
   const [isReportIncidentOpen, setIsReportIncidentOpen] = useState(false);
-  const [defaultIncidentServiceId, setDefaultIncidentServiceId] = useState('');
+  const [preselectedService, setPreselectedService] = useState(null);
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
-    if (silent) {
-      setRefreshing(true);
-    } else {
+    if (!silent) {
       setLoading(true);
     }
 
@@ -51,7 +53,6 @@ export default function App() {
       ]);
       setServices(servicesData);
       setIncidents(incidentsData);
-      setLastUpdated(new Date().toISOString());
       setBannerError('');
     } catch (err) {
       setBannerError(
@@ -59,13 +60,31 @@ export default function App() {
       );
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (user) {
+      loadData();
+    }
+  }, [user, loadData]);
+
+  function handleLogin(loggedInUser) {
+    setStoredUser(loggedInUser);
+    setUser(loggedInUser);
+  }
+
+  function handleLogout() {
+    clearStoredUser();
+    setUser(null);
+    setServices([]);
+    setIncidents([]);
+    setBannerError('');
+    setSelectedServiceFilter(null);
+    setIsAddServiceOpen(false);
+    setIsReportIncidentOpen(false);
+    setPreselectedService(null);
+  }
 
   const filteredServices = useMemo(() => {
     const query = debouncedSearchQuery.trim().toLowerCase();
@@ -126,14 +145,33 @@ export default function App() {
     }
   }
 
-  function handleOpenReportForService(serviceId) {
-    setDefaultIncidentServiceId(serviceId || services[0]?._id || '');
+  async function handleSimulateOutage() {
+    setSimulatingOutage(true);
+    try {
+      await simulateOutage();
+      await loadData({ silent: true });
+    } catch (err) {
+      setBannerError(err.message || 'Could not simulate outage.');
+    } finally {
+      setSimulatingOutage(false);
+    }
+  }
+
+  function handleOpenReportForService(service = null) {
+    setPreselectedService(service || null);
     setIsReportIncidentOpen(true);
   }
 
   function handleToggleServiceIncidentFilter(serviceId) {
     setSelectedServiceFilter((prev) => (prev === serviceId ? null : serviceId));
   }
+
+  if (!user) {
+    return <LoginPage onLogin={handleLogin} />;
+  }
+
+  const isAdmin = user.role === 'admin';
+  const roleLabel = isAdmin ? 'Admin' : 'Engineer';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -153,9 +191,30 @@ export default function App() {
             </div>
           </div>
 
-          <span className="hidden rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 sm:inline-flex">
-            Live Status Dashboard
-          </span>
+          <div className="flex items-center gap-2.5">
+            {user.name && (
+              <span className="hidden text-xs font-medium text-slate-500 sm:inline">
+                {user.name}
+              </span>
+            )}
+            <span
+              className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${
+                isAdmin
+                  ? 'bg-indigo-50 text-indigo-700 ring-indigo-600/20'
+                  : 'bg-slate-100 text-slate-700 ring-slate-500/20'
+              }`}
+            >
+              {roleLabel}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Logout
+            </button>
+          </div>
         </div>
       </header>
 
@@ -180,14 +239,6 @@ export default function App() {
           </div>
         )}
 
-        <StatusBanner
-          services={services}
-          incidents={incidents}
-          lastUpdated={lastUpdated}
-          isRefreshing={refreshing}
-          onRefresh={() => loadData({ silent: true })}
-        />
-
         <FilterBar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -205,8 +256,11 @@ export default function App() {
           selectedServiceFilter={selectedServiceFilter}
           onFilterIncidents={handleToggleServiceIncidentFilter}
           onOpenAddService={() => setIsAddServiceOpen(true)}
+          onSimulateOutage={handleSimulateOutage}
+          simulatingOutage={simulatingOutage}
           onReportIncident={handleOpenReportForService}
           onDeleteService={handleDeleteService}
+          canManageServices={isAdmin}
           loading={loading}
         />
 
@@ -215,7 +269,7 @@ export default function App() {
           services={services}
           selectedServiceFilter={selectedServiceFilter}
           onClearServiceFilter={() => setSelectedServiceFilter(null)}
-          onOpenReportIncident={() => handleOpenReportForService('')}
+          onOpenReportIncident={() => handleOpenReportForService(null)}
           onAddTimelineNote={handleAddTimelineNote}
           onDeleteIncident={handleDeleteIncident}
           loading={loading}
@@ -231,8 +285,11 @@ export default function App() {
       <IncidentModal
         isOpen={isReportIncidentOpen}
         services={services}
-        defaultServiceId={defaultIncidentServiceId}
-        onClose={() => setIsReportIncidentOpen(false)}
+        preselectedService={preselectedService}
+        onClose={() => {
+          setIsReportIncidentOpen(false);
+          setPreselectedService(null);
+        }}
         onSubmit={handleCreateIncident}
       />
     </div>

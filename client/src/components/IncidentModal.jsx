@@ -4,7 +4,7 @@ import { AlertTriangle, X } from 'lucide-react';
 export default function IncidentModal({
   isOpen,
   services,
-  defaultServiceId,
+  preselectedService = null,
   onClose,
   onSubmit,
 }) {
@@ -18,9 +18,9 @@ export default function IncidentModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setServiceId(defaultServiceId || services[0]?._id || '');
+    setServiceId(preselectedService?._id || services[0]?._id || '');
     setError('');
-  }, [isOpen, defaultServiceId, services]);
+  }, [isOpen, preselectedService, services]);
 
   if (!isOpen) return null;
 
@@ -99,19 +99,33 @@ export default function IncidentModal({
             >
               Affected Service
             </label>
-            <select
-              id="incident-service"
-              required
-              value={serviceId}
-              onChange={(e) => setServiceId(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            >
-              {services.map((svc) => (
-                <option key={svc._id} value={svc._id}>
-                  {svc.name} ({svc.environment})
+            {preselectedService ? (
+              <select
+                id="incident-service"
+                value={preselectedService._id}
+                disabled
+                aria-readonly="true"
+                className="mt-1.5 w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-700"
+              >
+                <option value={preselectedService._id}>
+                  {preselectedService.name} ({preselectedService.environment})
                 </option>
-              ))}
-            </select>
+              </select>
+            ) : (
+              <select
+                id="incident-service"
+                required
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                {services.map((svc) => (
+                  <option key={svc._id} value={svc._id}>
+                    {svc.name} ({svc.environment})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>

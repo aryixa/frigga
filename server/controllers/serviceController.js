@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Service = require('../models/Service');
+const Incident = require('../models/Incident');
 const asyncHandler = require('../middleware/asyncHandler');
 
 const ALLOWED_SERVICE_FIELDS = [
@@ -85,6 +86,21 @@ async function deleteService(req, res) {
 
   const canDelete = await Service.deleteIfNoActive(service._id);
   if (!canDelete) {
+    return res.status(409).json({
+      message: 'Cannot delete service with active (unresolved) incidents',
+    });
+  }
+
+  await Incident.deleteMany({
+    serviceId: req.params.id,
+    status: 'Resolved',
+  });
+
+  const activeIncident = await Incident.exists({
+    serviceId: req.params.id,
+    status: { $ne: 'Resolved' },
+  });
+  if (activeIncident) {
     return res.status(409).json({
       message: 'Cannot delete service with active (unresolved) incidents',
     });

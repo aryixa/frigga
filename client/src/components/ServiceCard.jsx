@@ -1,4 +1,4 @@
-import { AlertCircle, Flame, Trash2 } from 'lucide-react';
+import { AlertCircle, Trash2 } from 'lucide-react';
 import {
   ENVIRONMENT_META,
   SERVICE_STATUS_META,
@@ -11,6 +11,7 @@ export default function ServiceCard({
   onReportIncident,
   onFilterIncidents,
   onDeleteService,
+  canDeleteService = true,
   isSelectedForIncidents,
 }) {
   const statusMeta =
@@ -82,22 +83,23 @@ export default function ServiceCard({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onReportIncident(service._id)}
+            onClick={() => onReportIncident(service)}
             title="Report incident for this service"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
-            <Flame className="h-3.5 w-3.5 text-amber-500" />
             Report
           </button>
-          <button
-            type="button"
-            onClick={() => onDeleteService(service)}
-            title="Delete service"
-            aria-label={`Delete ${service.name}`}
-            className="rounded-md p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {canDeleteService && (
+            <button
+              type="button"
+              onClick={() => onDeleteService(service)}
+              title="Delete service"
+              aria-label={`Delete ${service.name}`}
+              className="rounded-md p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </article>
