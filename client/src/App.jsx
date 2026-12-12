@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ShieldCheck, AlertCircle, X } from 'lucide-react';
+import useDebounce from './hooks/useDebounce';
 import {
   addTimelineNote,
   createIncident,
@@ -8,7 +9,7 @@ import {
   deleteService,
   fetchIncidents,
   fetchServices,
-} from './api/client';
+} from './services/api';
 import StatusBanner from './components/StatusBanner';
 import FilterBar from './components/FilterBar';
 import ServiceGrid from './components/ServiceGrid';
@@ -26,6 +27,7 @@ export default function App() {
 
   // Service filter states
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebounce(searchQuery);
   const [selectedEnvironment, setSelectedEnvironment] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedServiceFilter, setSelectedServiceFilter] = useState(null);
@@ -66,7 +68,7 @@ export default function App() {
   }, [loadData]);
 
   const filteredServices = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = debouncedSearchQuery.trim().toLowerCase();
     return services.filter((service) => {
       if (
         selectedEnvironment !== 'All' &&
@@ -86,7 +88,7 @@ export default function App() {
       }
       return true;
     });
-  }, [services, searchQuery, selectedEnvironment, selectedStatus]);
+  }, [services, debouncedSearchQuery, selectedEnvironment, selectedStatus]);
 
   async function handleCreateService(payload) {
     await createService(payload);

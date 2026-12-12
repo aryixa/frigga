@@ -1,5 +1,34 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
+async function parseResponse(response) {
+  const body = await response.text();
+  if (!body) return null;
+
+  try {
+    return JSON.parse(body);
+  } catch {
+    return body;
+  }
+}
+
+function getErrorMessage(data, response) {
+  if (data && typeof data === 'object') {
+    const errors = Array.isArray(data.errors)
+      ? data.errors
+          .map((error) =>
+            typeof error === 'string' ? error : error?.message
+          )
+          .filter(Boolean)
+      : [];
+    const message = [data.message, ...errors].filter(Boolean).join(': ');
+    if (message) return message;
+  } else if (typeof data === 'string' && data.trim()) {
+    return data.trim();
+  }
+
+  return `Request failed with status ${response.status}`;
+}
+
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -9,13 +38,9 @@ async function request(path, options = {}) {
     ...options,
   });
 
-  const data = await response.json().catch(() => null);
-
+  const data = await parseResponse(response);
   if (!response.ok) {
-    const message =
-      (data && (data.message || (data.errors && data.errors.join(', ')))) ||
-      `Request failed with status ${response.status}`;
-    const error = new Error(message);
+    const error = new Error(getErrorMessage(data, response));
     error.status = response.status;
     throw error;
   }
